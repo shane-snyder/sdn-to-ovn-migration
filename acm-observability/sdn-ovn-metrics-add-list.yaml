@@ -1,0 +1,7 @@
+# Reference: metric names to add to the hub allowlist (see README).
+# The live allowlist is ConfigMap observability-metrics-custom-allowlist in
+# namespace open-cluster-management-observability, key data.metrics_list.yaml
+# (YAML with top-level "names" and "collect_rules" keys).
+metrics:
+  - openshift_network_operator_live_migration_blocked
+  - openshift_network_operator_live_migration_condition

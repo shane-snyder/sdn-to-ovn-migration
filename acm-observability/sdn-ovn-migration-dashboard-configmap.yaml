@@ -1,0 +1,311 @@
+# Custom Grafana dashboard for Multicluster Observability (Thanos / observatorium).
+# Apply to the hub: oc apply -f sdn-ovn-migration-dashboard-configmap.yaml -n open-cluster-management-observability
+# Requires metrics in observability-metrics-custom-allowlist (see sdn-ovn-metrics-add-list.yaml).
+#
+# Panel notes:
+# - SDN / OVN fleet stats use the same PromQL as the SDN clusters / OVN clusters tables (cluster_version join), then count(max by (cluster)(max by (cluster, version)(…))) so the number matches listed rows.
+# - cluster_version joins use max by (cluster, version, type) first so duplicate CVO replica scrapes do not break many-to-many matches.
+# - Migration completion wall-clock time is not in these gauges; see Notes panel on the dashboard.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sdn-ovn-migration-dashboard
+  namespace: open-cluster-management-observability
+  annotations:
+    observability.open-cluster-management.io/dashboard-folder: SDN-OVN-migration
+  labels:
+    grafana-custom-dashboard: "true"
+data:
+  sdn-ovn-migration.json: |
+    {
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": { "type": "datasource", "uid": "grafana" },
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      },
+      "description": "Fleet view of OpenShiftSDN to OVNKubernetes live migration (ACM Observability / Thanos).",
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "id": null,
+      "links": [],
+      "liveNow": false,
+      "panels": [
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+          "id": 100,
+          "panels": [],
+          "title": "Fleet summary (network plugin)",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "mappings": [], "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 5, "w": 4, "x": 0, "y": 1 },
+          "id": 1,
+          "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "count(count by (cluster) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"}))", "legendFormat": "__auto", "range": false, "refId": "A" }
+          ],
+          "title": "Total clusters (metrics)",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 5, "w": 4, "x": 4, "y": 1 },
+          "id": 2,
+          "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "count(max by (cluster)(max by (cluster, version)(((max by (cluster) (up{job=\"sdn\",cluster=~\"$cluster\"}) unless on(cluster) (max by (cluster) (up{job=\"ovnkube-node\",cluster=~\"$cluster\"}) > 0)) > 0) * on(cluster) group_left(version) ((max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"})) and on(cluster, version) (topk(1, timestamp(max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"}))) by (cluster))))))", "legendFormat": "__auto", "range": false, "refId": "A" }
+          ],
+          "title": "Clusters on SDN",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 5, "w": 4, "x": 8, "y": 1 },
+          "id": 3,
+          "options": { "colorMode": "value", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "count(max by (cluster)(max by (cluster, version)(group by (cluster) (up{job=\"ovnkube-node\",cluster=~\"$cluster\"}) * on(cluster) group_left(version) ((max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"})) and on(cluster, version) (topk(1, timestamp(max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"}))) by (cluster))))))", "legendFormat": "__auto", "range": false, "refId": "A" }
+          ],
+          "title": "Clusters on OVN",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "thresholds" }, "max": 100, "min": 0, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 50 }, { "color": "green", "value": 80 }] }, "unit": "percent" },
+            "overrides": []
+          },
+          "gridPos": { "h": 5, "w": 4, "x": 12, "y": 1 },
+          "id": 4,
+          "options": { "colorMode": "value", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "100 * count(max by (cluster) (up{job=\"ovnkube-node\",cluster=~\"$cluster\"}) > 0) / clamp_min(count(count by (cluster) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"})), 1)", "legendFormat": "__auto", "range": false, "refId": "A" }
+          ],
+          "title": "% fleet on OVN",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "footer": { "reducers": [] }, "inspect": false }, "mappings": [], "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 5, "w": 8, "x": 16, "y": 1 },
+          "id": 6,
+          "options": { "showHeader": true },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "exemplar": false, "expr": "max by (cluster) (openshift_network_operator_live_migration_condition{cluster=~\"$cluster\",type=\"NetworkTypeMigrationCompleted\"})", "format": "table", "instant": true, "legendFormat": "__auto", "refId": "A" }
+          ],
+          "title": "Migration completed (1=yes)",
+          "transformations": [
+            { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "Completed", "cluster": "Cluster" } } }
+          ],
+          "type": "table"
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 },
+          "id": 103,
+          "panels": [],
+          "title": "Cluster lists (SDN / OVN targets)",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "footer": { "reducers": [] }, "inspect": false }, "mappings": [], "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 7 },
+          "id": 40,
+          "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true, "sortBy": [{ "desc": false, "displayName": "Cluster" }] },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "exemplar": false, "expr": "max by (cluster, version) (group by (cluster) (up{job=\"ovnkube-node\",cluster=~\"$cluster\"}) * on(cluster) group_left(version) ((max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"})) and on(cluster, version) (topk(1, timestamp(max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"}))) by (cluster))))", "format": "table", "instant": true, "legendFormat": "__auto", "refId": "A" }
+          ],
+          "title": "OVN clusters",
+          "transformations": [
+            { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true }, "renameByName": { "cluster": "Cluster", "version": "Version" } } }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "footer": { "reducers": [] }, "inspect": false }, "mappings": [], "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 7 },
+          "id": 41,
+          "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true, "sortBy": [{ "desc": false, "displayName": "Cluster" }] },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "exemplar": false, "expr": "max by (cluster, version) (((max by (cluster) (up{job=\"sdn\",cluster=~\"$cluster\"}) unless on(cluster) (max by (cluster) (up{job=\"ovnkube-node\",cluster=~\"$cluster\"}) > 0)) > 0) * on(cluster) group_left(version) ((max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"})) and on(cluster, version) (topk(1, timestamp(max by (cluster, version, type) (cluster_version{type=\"cluster\",cluster=~\"$cluster\"}))) by (cluster))))", "format": "table", "instant": true, "legendFormat": "__auto", "refId": "A" }
+          ],
+          "title": "SDN clusters",
+          "transformations": [
+            { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true }, "renameByName": { "cluster": "Cluster", "version": "Version" } } }
+          ],
+          "type": "table"
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+          "id": 101,
+          "panels": [],
+          "title": "Live migrations in progress",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 10, "w": 12, "x": 0, "y": 16 },
+          "id": 11,
+          "description": "NetworkTypeMigrationInProgress gauge over time, **one series per cluster** (`max by (cluster)` drops pod/instance so restarts do not split the line). Use the cluster list panel for clusters where the gauge is currently **1**.",
+          "options": { "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "none" } },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "max by (cluster) (openshift_network_operator_live_migration_condition{cluster=~\"$cluster\",type=\"NetworkTypeMigrationInProgress\"})", "legendFormat": "{{cluster}}", "range": true, "refId": "A" }
+          ],
+          "title": "Live migrations in progress",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "thresholds" }, "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "footer": { "reducers": [] }, "inspect": false }, "mappings": [{ "options": { "match": "null", "result": { "text": "n/a" } }, "type": "special" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }, { "color": "green", "value": 1 }] }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 10, "w": 12, "x": 12, "y": 16 },
+          "id": 20,
+          "description": "Lists clusters where NetworkTypeMigrationInProgress is **1** only. Empty when no cluster is actively migrating.",
+          "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true, "sortBy": [{ "desc": true, "displayName": "Cluster" }] },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "exemplar": false, "expr": "max by (cluster) (openshift_network_operator_live_migration_condition{cluster=~\"$cluster\",type=\"NetworkTypeMigrationInProgress\"}) == 1", "format": "table", "instant": true, "legendFormat": "__auto", "refId": "A" }
+          ],
+          "title": "Live migrations in progress (per cluster)",
+          "transformations": [
+            { "id": "organize", "options": { "excludeByName": { "Time": true, "type": true, "Value": true }, "renameByName": { "cluster": "Cluster" } } }
+          ],
+          "type": "table"
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 26 },
+          "id": 104,
+          "panels": [],
+          "title": "Live migrations blocked",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "palette-classic" }, "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 1, "showPoints": "never", "spanNulls": true }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 10, "w": 12, "x": 0, "y": 27 },
+          "id": 10,
+          "options": { "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "none" } },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "max by (cluster, reason) (openshift_network_operator_live_migration_blocked{cluster=~\"$cluster\"})", "legendFormat": "{{cluster}} / {{reason}}", "range": true, "refId": "A" }
+          ],
+          "title": "Live migrations blocked",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${datasource}" },
+          "fieldConfig": {
+            "defaults": { "color": { "mode": "thresholds" }, "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "footer": { "reducers": [] }, "inspect": false }, "mappings": [{ "options": { "match": "null", "result": { "text": "n/a" } }, "type": "special" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }] }, "unit": "none" },
+            "overrides": []
+          },
+          "gridPos": { "h": 10, "w": 12, "x": 12, "y": 27 },
+          "id": 21,
+          "description": "Fleet snapshot of clusters where live migration is blocked, with the reported reason label when the metric exposes it.",
+          "options": { "cellHeight": "sm", "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false }, "showHeader": true, "sortBy": [{ "desc": true, "displayName": "Cluster" }] },
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "exemplar": false, "expr": "max by (cluster, reason) (openshift_network_operator_live_migration_blocked{cluster=~\"$cluster\"})", "format": "table", "instant": true, "legendFormat": "__auto", "refId": "A" }
+          ],
+          "title": "Live migrations blocked (per cluster / reason)",
+          "transformations": [
+            { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "Blocked", "cluster": "Cluster", "reason": "Reason" } } }
+          ],
+          "type": "table"
+        },
+        {
+          "gridPos": { "h": 4, "w": 24, "x": 0, "y": 37 },
+          "id": 30,
+          "options": { "code": { "language": "markdown", "showLineNumbers": false, "showMiniMap": false }, "content": "### Migration completion time\nThese Prometheus gauges do **not** carry the condition `lastTransitionTime`. For an authoritative **when migrated** value, read `Network.config.openshift.io` status on each cluster:\n`oc get network.config cluster -o jsonpath='{.status.conditions[?(@.type==\\\"NetworkTypeMigrationCompleted\\\")].lastTransitionTime}'`\n\nOr collect **Loki** logs from `cluster-network-operator`, or add a **PrometheusRule** / custom exporter that records transition times.\n\n### MachineConfigPool\nThis dashboard does not chart pool rollout (MCO Prometheus names vary by release). Use **`oc get machineconfigpool -o wide`** on the migrating spoke if you need pool progress.", "mode": "markdown" },
+          "title": "Notes",
+          "type": "text"
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": ["acm", "sdn", "ovn", "migration"],
+      "templating": {
+        "list": [
+          {
+            "current": {},
+            "hide": 0,
+            "includeAll": false,
+            "label": "Data source",
+            "multi": false,
+            "name": "datasource",
+            "options": [],
+            "query": "prometheus",
+            "refresh": 1,
+            "regex": "",
+            "skipUrlSync": false,
+            "type": "datasource"
+          },
+          {
+            "allValue": ".*",
+            "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+            "datasource": { "type": "prometheus", "uid": "${datasource}" },
+            "definition": "label_values(cluster_version{type=\"cluster\"}, cluster)",
+            "hide": 0,
+            "includeAll": true,
+            "label": "Cluster",
+            "multi": true,
+            "name": "cluster",
+            "options": [],
+            "query": { "query": "label_values(cluster_version{type=\"cluster\"}, cluster)", "refId": "StandardVariableQuery" },
+            "refresh": 2,
+            "regex": "",
+            "skipUrlSync": false,
+            "sort": 1,
+            "type": "query"
+          }
+        ]
+      },
+      "time": { "from": "now-6h", "to": "now" },
+      "timepicker": {},
+      "timezone": "browser",
+      "title": "SDN → OVN migration (fleet)",
+      "uid": "sdn-ovn-migration-fleet",
+      "version": 22,
+      "weekStart": ""
+    }
